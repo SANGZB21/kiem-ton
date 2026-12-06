@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiểm Tồn Ép Đùn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#e8590c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="config.js"></script>
+<script src="xlsx.full.min.js"></script>
+<style>
+/* Layout: một cột cho điện thoại – dải trạng thái dữ liệu, nút quét lớn, thẻ tem vừa quét, danh sách đã kiểm */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --ink: #17212b;
+  --muted: #5b6875;
+  --line: #d5dbe1;
+  --accent: #e8590c;
+  --accent-ink: #ffffff;
+  --ok: #1f7a4d;
+  --ok-bg: #e3f3ea;
+  --warn: #9a5b00;
+  --warn-bg: #fff2d6;
+  --bad: #b42318;
+  --bad-bg: #fde8e6;
+  --font-body: "Be Vietnam Pro", "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Consolas", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11171d; --surface: #1a232c; --ink: #e8edf2; --muted: #9aa8b5; --line: #2c3946;
+    --accent: #ff7a33; --accent-ink: #1a0d04;
+    --ok: #5fd39a; --ok-bg: #173527; --warn: #f3bf5a; --warn-bg: #3a2c10; --bad: #ff8a80; --bad-bg: #3d1c1a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11171d; --surface: #1a232c; --ink: #e8edf2; --muted: #9aa8b5; --line: #2c3946;
+  --accent: #ff7a33; --accent-ink: #1a0d04;
+  --ok: #5fd39a; --ok-bg: #173527; --warn: #f3bf5a; --warn-bg: #3a2c10; --bad: #ff8a80; --bad-bg: #3d1c1a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 640px; margin: 0 auto; padding: 16px 16px 120px; display: grid; gap: 14px; }
+h1 { font-size: 22px; font-weight: 800; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 15px; font-weight: 700; margin: 0; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.top .date { color: var(--muted); font-size: 14px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 12px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1 1 160px; min-width: 0; }
+label { font-size: 13px; color: var(--muted); font-weight: 600; display: block; margin-bottom: 4px; }
+input[type=text], input[type=number], input[type=date], input:not([type]) {
+  width: 100%; font: inherit; font-size: 17px; padding: 11px 12px; border-radius: 10px;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+}
+input:focus-visible, button:focus-visible, .file-btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+button, .file-btn {
+  font: inherit; font-weight: 700; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface);
+  color: var(--ink); padding: 11px 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; text-align: center;
+}
+button:disabled { opacity: .45; cursor: not-allowed; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ghost { background: transparent; }
+.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; z-index: 2; }
+.scan-btn { width: 100%; min-height: 76px; font-size: 20px; border-radius: 14px; }
+.scan-btn svg { width: 30px; height: 30px; }
+.data-strip { display: grid; gap: 8px; }
+.data-item { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.data-item .txt { font-size: 14px; min-width: 0; }
+.data-item .txt b { font-size: 15px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.none { background: var(--bg); color: var(--muted); }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.tag-card { border: 2px solid var(--accent); }
+.tag-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.plm { font-family: var(--font-mono); font-size: 26px; font-weight: 700; letter-spacing: .01em; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 14px; }
+.fact span { display: block; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.fact b { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { min-height: 34px; padding: 4px 12px; font-size: 14px; font-weight: 600; border-radius: 999px; }
+.notice { border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 600; }
+.notice.warn { background: var(--warn-bg); color: var(--warn); }
+.notice.bad { background: var(--bad-bg); color: var(--bad); }
+.notice.ok { background: var(--ok-bg); color: var(--ok); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+.stat b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.list { display: grid; gap: 0; }
+.item { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 2px; border-top: 1px solid var(--line); cursor: pointer; }
+.item:first-child { border-top: 0; }
+.item .l1 { font-family: var(--font-mono); font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.item .l2 { font-size: 13px; color: var(--muted); }
+.item .qty { font-weight: 800; font-size: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.item .when { font-size: 12px; color: var(--muted); text-align: right; }
+.item.qh .l1 { color: var(--bad); }
+.empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 16px; }
+.bar .in { max-width: 640px; margin: 0 auto; display: flex; gap: 10px; }
+.bar button { flex: 1; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.modal-bg { position: fixed; inset: 0; background: rgba(10, 15, 20, .55); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+.modal-bg.show { display: flex; }
+.modal { background: var(--surface); border-radius: 14px; padding: 16px; max-width: 420px; width: 100%; display: grid; gap: 12px; }
+.modal p { margin: 0; }
+.busy { font-size: 14px; color: var(--muted); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.segb.on[data-st="OK"] { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.segb.on[data-st="NG"] { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.chip.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.check { display: flex; gap: 10px; align-items: center; font-size: 15px; color: var(--ink); font-weight: 600; margin: 0; cursor: pointer; }
+.check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.stats4 { grid-template-columns: repeat(4, 1fr); }
+.stat.bad b { color: var(--bad); }
+.stat.warn b { color: var(--warn); }
+.item .tags { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.item .tags .pill { font-size: 11px; padding: 1px 7px; font-family: var(--font-body); }
+.filter { display: flex; gap: 6px; flex-wrap: wrap; }
+.cam-bg { position: fixed; inset: 0; background: #000; z-index: 20; display: none; }
+.cam-bg.show { display: block; }
+.cam-bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam-frame { position: absolute; left: 7%; right: 7%; top: 34%; height: 26%; border: 3px solid #ff7a33; border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
+.cam-hint { position: absolute; left: 16px; right: 16px; top: calc(34% - 54px); color: #fff; text-align: center; font-weight: 700; font-size: 17px; text-shadow: 0 1px 3px #000; }
+.cam-bar { position: absolute; left: 16px; right: 16px; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+.cam-bar button { flex: 1; background: rgba(255,255,255,.92); color: #17212b; border: 0; }
+.cam-bar button.on { background: #ffd43b; }
+.settings { display: grid; gap: 10px; }
+details.panel > summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+details.panel > summary::-webkit-details-marker { display: none; }
+.hide { display: none !important; }
+@media (prefers-reduced-motion: no-preference) { button { transition: transform .06s; } button:active { transform: scale(.98); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Kiểm tồn bộ kiện ép đùn</h1>
+    <div class="date" id="today"></div>
+  </div>
+
+  <section class="panel" aria-labelledby="h-data">
+    <h2 id="h-data">Dữ liệu tra cứu</h2>
+    <div id="syncInfo" class="notice warn">Đang kết nối máy chủ…</div>
+    <div class="data-strip">
+      <div class="data-item">
+        <div class="txt"><b>File MES (tem)</b><br><span id="mesInfo">Chưa nạp – quét sẽ phải nhập tay mã bộ kiện</span></div>
+        <label class="file-btn ghost admin-only" for="mesFile" style="margin:0">Nạp file MES<input id="mesFile" type="file" accept=".xls,.xlsx,.xml,.csv" multiple></label>
+      </div>
+      <div class="data-item">
+        <div class="txt"><b>File mẫu kiểm tồn</b> <span class="pill none">tùy chọn</span><br><span id="tplInfo">Chưa nạp – file xuất sẽ không có máy, quy cách</span></div>
+        <label class="file-btn ghost admin-only" for="tplFile" style="margin:0">Nạp file mẫu<input id="tplFile" type="file" accept=".xlsx,.xlsm,.xls"></label>
+      </div>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label for="who">Người kiểm</label>
+        <input id="who" type="text" placeholder="VD: Khoi" autocomplete="off">
+      </div>
+    </div>
+    <details id="setBox">
+      <summary class="busy">Cài đặt kết nối (máy chủ, mã truy cập)</summary>
+      <div class="settings" style="margin-top:10px">
+        <div id="urlRow"><label for="apiUrl">Địa chỉ máy chủ (URL ứng dụng web Apps Script, kết thúc bằng /exec)</label><input id="apiUrl" type="text" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
+        <div><label for="apiKey">Mã truy cập</label><input id="apiKey" type="password" autocomplete="off" placeholder="Mã do người quản lý cung cấp"></div>
+        <label class="check" for="autoCam"><input type="checkbox" id="autoCam" checked> Lưu xong tự mở lại camera (quét liên tục)</label>
+        <div class="row"><button class="primary grow" id="saveSet" type="button">Lưu cài đặt</button><button class="ghost hide" id="installBtn" type="button">Cài app lên máy</button></div>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" aria-label="Quét tem">
+    <button class="primary scan-btn" id="liveBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>
+      Quét mã vạch bằng camera
+    </button>
+    <div class="row">
+      <label class="file-btn ghost" style="flex:1 1 120px" for="cam">Chụp ảnh tem<input id="cam" type="file" accept="image/*" capture="environment" aria-label="Chụp tem"></label>
+      <label class="file-btn ghost" style="flex:1 1 120px" for="pic">Chọn ảnh có sẵn<input id="pic" type="file" accept="image/*" multiple aria-label="Chọn ảnh tem"></label>
+    </div>
+    <div class="row">
+      <div class="grow">
+        <label for="manualCode">Hoặc gõ số dưới mã vạch</label>
+        <input id="manualCode" type="text" inputmode="numeric" placeholder="VD: 5234000033106" autocomplete="off">
+      </div>
+      <button id="lookupBtn" type="button" style="align-self:flex-end">Tra</button>
+    </div>
+    <button class="ghost" id="noTagBtn" type="button" style="width:100%">Xe mất tem / tem không đọc được</button>
+    <div id="scanMsg" class="busy hide" role="status"></div>
+  </section>
+
+  <section class="panel tag-card hide" id="card" aria-label="Tem vừa quét">
+    <div class="tag-head">
+      <div>
+        <div class="busy mono" id="cBarcode"></div>
+        <div class="plm" id="cPlm"></div>
+      </div>
+      <span class="pill" id="cHsdPill"></span>
+    </div>
+    <div id="cNotice"></div>
+    <div class="facts" id="cFacts"></div>
+    <div class="grid-manual hide" id="manualFields" style="display:grid;gap:10px">
+      <div class="row">
+        <div class="grow"><label for="mXe">Số xe (gõ xong sẽ tìm trong MES)</label><input id="mXe" type="text" autocomplete="off" style="text-transform:uppercase" placeholder="VD: OB570"></div>
+        <div class="grow"><label for="mHsd">HSD (nếu biết)</label><input id="mHsd" type="date"></div>
+      </div>
+      <div class="chips" id="xeHits"></div>
+      <div><label for="mPlm" id="mPlmLabel">Mã bộ kiện – gõ mã PLM, mã cũ hoặc quy cách để tìm</label><input id="mPlm" type="text" autocomplete="off" placeholder="VD: LASRA250006 · VT1GY8F · 29.5R29"></div>
+      <div class="chips" id="plmHits"></div>
+    </div>
+    <div style="display:grid;gap:8px">
+      <div class="seg" role="group" aria-label="Tình trạng xe">
+        <button type="button" class="segb on" data-st="OK">Đạt</button>
+        <button type="button" class="segb" data-st="NG">Không đạt</button>
+      </div>
+      <div id="ngBox" class="hide" style="display:grid;gap:8px">
+        <div class="chips" id="ngReasons"></div>
+      </div>
+      <input id="ngNote" type="text" placeholder="Ghi chú (VD: mô tả xe, lý do không đạt…)" autocomplete="off" aria-label="Ghi chú">
+      <label class="check" for="notag"><input type="checkbox" id="notag"> Mất tem / tem hỏng – cần in lại tem</label>
+    </div>
+    <div class="row">
+      <div class="grow"><label for="qty">Số lượng thực tế</label><input id="qty" type="number" inputmode="decimal" min="0" step="any" placeholder="VD: 46"></div>
+      <div class="grow"><label for="loc">Vị trí</label><input id="loc" type="text" autocomplete="off" style="text-transform:uppercase" placeholder="VD: Y020"></div>
+    </div>
+    <div class="chips" id="locChips"></div>
+    <div class="row">
+      <button class="primary grow" id="saveBtn" type="button">Lưu</button>
+      <button class="ghost" id="cancelBtn" type="button">Bỏ qua</button>
+      <button class="danger hide" id="delBtn" type="button">Xóa xe này</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-list">
+    <h2 id="h-list">Đã kiểm hôm nay</h2>
+    <div class="stats stats4">
+      <div class="stat"><b id="sXe">0</b><span>xe đã kiểm</span></div>
+      <div class="stat bad"><b id="sNg">0</b><span>không đạt</span></div>
+      <div class="stat warn"><b id="sNt">0</b><span>mất tem</span></div>
+      <div class="stat bad"><b id="sQh">0</b><span>quá hạn</span></div>
+    </div>
+    <div class="filter" id="filter">
+      <button type="button" class="chip on" data-f="all">Tất cả</button>
+      <button type="button" class="chip" data-f="NG">Không đạt</button>
+      <button type="button" class="chip" data-f="NT">Mất tem</button>
+      <button type="button" class="chip" data-f="QH">Quá hạn</button>
+    </div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-help">
+    <h2 id="h-help">Cách dùng</h2>
+    <ol class="steps">
+      <li>Đầu ca, người quản lý (mã quản lý) nạp file xuất từ MES và file mẫu kiểm tồn. Mọi điện thoại tự nhận.</li>
+      <li>Bấm <b>Quét mã vạch bằng camera</b>, đưa mã vạch vào khung – máy tự nhận, rung và hiện mã bộ kiện, số xe, HSD. Chỗ tối bấm <b>Bật đèn</b>. Camera không mở được thì dùng <b>Chụp ảnh tem</b>.</li>
+      <li>Nhập số lượng thực tế và vị trí, bấm <b>Lưu</b>. Vị trí lần trước được điền sẵn. Xe hỏng/không dùng được: chọn <b>Không đạt</b> và lý do – xe này không tính vào tồn.</li>
+      <li>Xe mất tem: bấm <b>Xe mất tem</b>, gõ số xe – MES có thì tự điền mã và HSD. Hoặc gõ mã cũ / quy cách để tìm mã. Không biết mã thì để trống: xe ghi CHƯA RÕ MÃ, chưa tính tồn, xác định sau. File xuất có sheet xe cần in lại tem.</li>
+      <li>Hai người kiểm cùng ghi vào một danh sách. Kiểm xong, một người bấm <b>Xuất Excel</b> là có đủ cả hai – không cần gộp file.</li>
+    </ol>
+  </section>
+</div>
+
+<div class="bar">
+  <div class="in">
+    <button class="ghost admin-only" id="resetBtn" type="button">Ngày mới</button>
+    <button class="primary" id="exportBtn" type="button">Xuất Excel</button>
+  </div>
+</div>
+
+<div class="cam-bg" id="camView" aria-label="Camera quét mã vạch">
+  <video id="vid" playsinline muted></video>
+  <div class="cam-frame"></div>
+  <div class="cam-hint" id="camHint">Đang mở camera…</div>
+  <div class="cam-bar">
+    <button type="button" id="torchBtn" class="hide">Bật đèn</button>
+    <button type="button" id="camClose">Đóng</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal" role="dialog" aria-modal="true" aria-labelledby="mText">
+  <div class="modal">
+    <p id="mText"></p>
+    <div class="row">
+      <button class="ghost grow" id="mNo" type="button">Không</button>
+      <button class="primary grow" id="mYes" type="button">Đồng ý</button>
+    </div>
+  </div>
+</div>
+
+
+<script>
+(function () {
+  'use strict';
+  // ---------- lưu trữ trên máy ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  };
+  let MES = store.get('kt_mes', {});           // barcode -> [part, xe, hsdISO, qty, unit, loc, may, proISO]
+  let MESMETA = store.get('kt_mes_meta', null);
+  let TPL = store.get('kt_tpl', null);         // {rows:[{plm,may,qc,cu}], name, at}
+  let SCANS = [];                              // danh sách hiển thị = máy chủ + thay đổi chưa gửi
+  let LASTLOC = store.get('kt_lastloc', '');
+  const $ = (id) => document.getElementById(id);
+  // ---------- máy chủ Google Sheets (Apps Script) + hàng đợi gửi khi mất mạng ----------
+  const CFG = window.KT_CONFIG || {};
+  const cfgUrl = () => norm2(CFG.API_URL && !/DAN_URL/.test(CFG.API_URL) ? CFG.API_URL : store.get('kt_api', ''));
+  const cfgKey = () => norm2(store.get('kt_key', ''));
+  function norm2(s) { return String(s == null ? '' : s).trim(); }
+  let ROLE = '', VER = 0, ONLINE = false, BUSY = false;
+  let REMOTE = store.get('kt_remote', []);      // danh sách trên máy chủ (bản gần nhất đã tải)
+  let PEND = store.get('kt_pend', []);          // thay đổi chưa gửi được: {type:'save', rec} | {type:'del', id}
+  // chuyển dữ liệu của bản claude.ai cũ (nếu có) vào hàng đợi
+  (store.get('kt_scans', []) || []).forEach((s) => { if (s && s.bc !== undefined) PEND.push({ type: 'save', rec: Object.assign({}, s, { id: 'b' + String(s.bc || s.id).replace(/[^A-Za-z0-9_.~:@+-]/g, '_') }) }); });
+  store.set('kt_scans', []);
+  const CH = 2000;
+  const scanId = (bc) => 'b' + String(bc).replace(/[^A-Za-z0-9_.~:@+-]/g, '_').slice(0, 150);
+  const ERRS = { SAI_MA: 'Mã truy cập sai', CAN_MA_QUAN_LY: 'Việc này cần mã quản lý', BAN: 'Máy chủ đang bận, thử lại sau ít giây', SAI_LENH: 'Lệnh không hợp lệ' };
+  const errText = (e) => { const c = (e && (e.code || e.message)) || String(e); if (/Failed to fetch|NetworkError|Load failed|network/i.test(c)) return 'không có mạng hoặc không vào được máy chủ'; return ERRS[c] || c; };
+  function savePend() { store.set('kt_pend', PEND); }
+  function view() {
+    const map = new Map(REMOTE.map((r) => [r.id, r]));
+    PEND.forEach((op) => { if (op.type === 'save') map.set(op.rec.id, op.rec); else map.delete(op.id); });
+    return Array.from(map.values()).sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : 0));
+  }
+  async function call(url, opt) {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const res = await fetch(url, Object.assign({ redirect: 'follow', signal: ctl.signal }, opt || {}));
+      const j = await res.json();
+      if (!j.ok) { const e = new Error(j.error || 'LOI'); e.code = j.error; throw e; }
+      return j;
+    } catch (e) { if (e.name === 'AbortError') { const x = new Error('Máy chủ không trả lời (quá 30 giây)'); throw x; } throw e; }
+    finally { clearTimeout(tm); }
+  }
+  function apiGet(action, extra) {
+    const u = cfgUrl(); if (!u) return Promise.reject(new Error('Chưa cài địa chỉ máy chủ'));
+    const p = new URLSearchParams(Object.assign({ action, key: cfgKey(), _: Date.now() }, extra || {}));
+    return call(u + (u.includes('?') ? '&' : '?') + p.toString());
+  }
+  function apiPost(body) {
+    const u = cfgUrl(); if (!u) return Promise.reject(new Error('Chưa cài địa chỉ máy chủ'));
+    return call(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: cfgKey() }, body)) });
+  }
+  function queueOp(op) { PEND.push(op); savePend(); SCANS = view(); setTimeout(flush, 50); }
+  async function flush() {
+    if (BUSY || !PEND.length || !cfgUrl() || !cfgKey()) { showPend(); return; }
+    BUSY = true;
+    const ops = PEND.slice();
+    const last = new Map(); ops.forEach((op) => last.set(op.type === 'save' ? op.rec.id : op.id, op));
+    const recs = []; const dels = [];
+    last.forEach((op) => { if (op.type === 'save') recs.push(op.rec); else dels.push(op.id); });
+    try {
+      let r = null;
+      if (recs.length) r = await apiPost({ action: 'saveScans', recs });
+      if (dels.length) r = await apiPost({ action: 'delScans', ids: dels });
+      PEND = PEND.slice(ops.length); savePend();
+      // cập nhật bản máy chủ ngay để không nhấp nháy
+      const map = new Map(REMOTE.map((x) => [x.id, x]));
+      recs.forEach((x) => map.set(x.id, x)); dels.forEach((id) => map.delete(id));
+      REMOTE = Array.from(map.values()); store.set('kt_remote', REMOTE);
+      if (r && r.ver) VER = 0;          // buộc tải lại để nhận cả thay đổi của người khác
+      setOnline(true);
+    } catch (e) {
+      setOnline(false, e);
+    } finally { BUSY = false; showPend(); }
+  }
+  async function pull() {
+    if (!cfgUrl() || !cfgKey()) return;
+    try {
+      const r = await apiGet('scans', { ver: VER });
+      if (!r.same) { REMOTE = r.rows; store.set('kt_remote', REMOTE); VER = r.ver; renderAll(); }
+      setOnline(true);
+    } catch (e) { setOnline(false, e); }
+  }
+  async function saveChunks(action, rows, meta) {
+    const parts = Math.max(1, Math.ceil(rows.length / CH));
+    for (let i = 0; i < parts; i++) {
+      msg('Đang gửi lên máy chủ ' + (i + 1) + '/' + parts + '…');
+      await apiPost({ action, part: i, parts, rows: rows.slice(i * CH, (i + 1) * CH), at: meta.at, name: meta.name });
+    }
+  }
+  async function saveMes() {
+    store.set('kt_mes', MES); store.set('kt_mes_meta', MESMETA);
+    const rows = Object.entries(MES).map(([bc, v]) => [bc].concat(v));
+    await saveChunks('putMes', rows, MESMETA);
+  }
+  async function saveTpl() {
+    store.set('kt_tpl', TPL);
+    const rows = TPL.rows.map((r) => [r.plm, r.may, r.qc, r.cu, r.sheet]);
+    await saveChunks('putTpl', rows, TPL);
+  }
+  async function syncMeta() {
+    if (!cfgUrl() || !cfgKey()) return;
+    try {
+      const r = await apiGet('meta');
+      ROLE = r.role; applyRole();
+      const m = r.meta || {};
+      if (m.mes && (!MESMETA || MESMETA.at !== m.mes.at || !Object.keys(MES).length)) {
+        const x = await apiGet('mes'); const map = {};
+        x.rows.forEach((row) => { if (row[0]) map[row[0]] = row.slice(1); });
+        MES = map; MESMETA = { at: m.mes.at, name: m.mes.name, n: x.rows.length };
+        store.set('kt_mes', MES); store.set('kt_mes_meta', MESMETA); renderData();
+      }
+      if (m.tpl && (!TPL || TPL.at !== m.tpl.at)) {
+        const x = await apiGet('tpl');
+        TPL = { rows: x.rows.filter((row) => row[0]).map((row) => ({ plm: row[0], may: row[1], qc: row[2], cu: row[3], sheet: row[4] })), name: m.tpl.name, at: m.tpl.at };
+        store.set('kt_tpl', TPL); renderData();
+      }
+      setOnline(true);
+    } catch (e) { setOnline(false, e); }
+  }
+  const norm = (s) => String(s == null ? '' : s).trim();
+  const up = (s) => norm(s).toUpperCase();
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  $('today').textContent = 'Hôm nay ' + pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + now.getFullYear();
+  $('who').value = store.get('kt_user', '');
+  $('who').addEventListener('change', () => store.set('kt_user', norm($('who').value)));
+
+  // ---------- hộp thoại trong trang ----------
+  function ask(text) {
+    return new Promise((res) => {
+      $('mText').textContent = text; $('modal').classList.add('show');
+      const done = (v) => { $('modal').classList.remove('show'); $('mYes').onclick = $('mNo').onclick = null; res(v); };
+      $('mYes').onclick = () => done(true); $('mNo').onclick = () => done(false);
+    });
+  }
+  function msg(text, kind) {
+    const m = $('scanMsg'); m.textContent = text || ''; m.className = text ? (kind ? 'notice ' + kind : 'busy') : 'busy hide';
+  }
+
+  // ---------- ngày ----------
+  function parseDate(v) {
+    if (v == null || v === '') return null;
+    if (v instanceof Date && !isNaN(v)) return v;
+    if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 86400000)); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()); }
+    const s = norm(v);
+    let m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+    m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+    return null;
+  }
+  const iso = (d) => d ? d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : '';
+  const fromIso = (s) => s ? parseDate(s) : null;
+  const dmy = (d) => d ? pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() : '';
+  function hsdState(isoStr) {
+    const d = fromIso(isoStr); if (!d) return { cls: 'none', text: 'Không có HSD', qh: false };
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const day = new Date(d); day.setHours(0, 0, 0, 0);
+    const n = Math.round((day - today) / 86400000);
+    if (n < 0) return { cls: 'bad', text: 'QUÁ HẠN ' + (-n) + ' ngày', qh: true };
+    if (n <= 1) return { cls: 'warn', text: n === 0 ? 'Hết hạn hôm nay' : 'Còn 1 ngày', qh: false };
+    return { cls: 'ok', text: 'Còn ' + n + ' ngày', qh: false };
+  }
+
+  // ---------- đọc file MES ----------
+  function findCol(hdr, names, last) {
+    let idx = -1;
+    hdr.forEach((h, i) => { const x = norm(h).toLowerCase(); if (names.includes(x)) { if (idx < 0 || last) idx = i; } });
+    return idx;
+  }
+  function readWorkbook(file) {
+    return file.arrayBuffer().then((buf) => XLSX.read(buf, { type: 'array', cellDates: true, raw: false }));
+  }
+  $('mesFile').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []); e.target.value = '';
+    if (!files.length) return;
+    if (typeof XLSX === 'undefined') { msg('Không tải được thư viện đọc Excel. Kiểm tra mạng rồi mở lại trang.', 'bad'); return; }
+    msg('Đang đọc file MES…');
+    const map = {}; let n = 0; let skipped = 0;
+    try {
+      for (const f of files) {
+        const wb = await readWorkbook(f);
+        for (const sn of wb.SheetNames) {
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+          let hr = rows.findIndex((r) => r.some((c) => ['barcode', '条码', '条形码'].includes(norm(c).toLowerCase())));
+          if (hr < 0) continue;
+          const h = rows[hr];
+          const c = {
+            bc: findCol(h, ['barcode', '条码', '条形码']),
+            part: findCol(h, ['part', '物料', '物料代码', 'material']),
+            xe: findCol(h, ['tooling', '工装号', '工装']),
+            exp: findCol(h, ['expiredtime', 'expired time', '有效期', '失效时间']),
+            qty: findCol(h, ['qty', '数量']),
+            unit: findCol(h, ['unit', '单位']),
+            loc: findCol(h, ['location', '库位', '定置'], true),
+            may: findCol(h, ['m.no', '机台']),
+            pro: findCol(h, ['pro.date', '生产时间'])
+          };
+          if (c.part < 0) continue;
+          for (let i = hr + 1; i < rows.length; i++) {
+            const r = rows[i]; let bc = r[c.bc];
+            if (typeof bc === 'number') bc = String(Math.round(bc));
+            bc = norm(bc);
+            if (!bc || !/\d{6,}/.test(bc)) { skipped++; continue; }
+            const ex = c.exp >= 0 ? parseDate(r[c.exp]) : null;
+            const pr = c.pro >= 0 ? parseDate(r[c.pro]) : null;
+            const loc = c.loc >= 0 ? up(r[c.loc]) : '';
+            map[bc] = [up(r[c.part]), c.xe >= 0 ? up(r[c.xe]) : '', iso(ex), c.qty >= 0 ? r[c.qty] : '', c.unit >= 0 ? norm(r[c.unit]) : '',
+                       loc === 'IN' ? '' : loc, c.may >= 0 ? up(r[c.may]) : '', iso(pr)];
+            n++;
+          }
+        }
+      }
+    } catch (err) { msg('Không đọc được file: ' + (err && err.message ? err.message : err), 'bad'); return; }
+    if (!n) { msg('Không tìm thấy cột Barcode / Part trong file. Hãy xuất lại từ MES (màn hình tra tem).', 'bad'); return; }
+    const keep = await ask('Đã đọc ' + n + ' tem. Gộp thêm vào dữ liệu MES đang có (' + Object.keys(MES).length + ' tem)? Chọn "Không" để thay mới hoàn toàn.');
+    MES = keep ? Object.assign({}, MES, map) : map;
+    MESMETA = { n: Object.keys(MES).length, at: iso(new Date()), name: files.map((f) => f.name).join(', ') };
+    renderData();
+    msg('Đang lưu ' + n + ' tem…');
+    try { await saveMes(); msg('Đã nạp ' + n + ' tem từ MES – mọi điện thoại tự nhận trong vòng 1 phút.', 'ok'); }
+    catch (err) { msg('Đã nạp trên máy này nhưng chưa lưu được lên kho dùng chung (' + errText(err) + '). Nạp lại sau.', 'warn'); }
+  });
+
+  // ---------- đọc file mẫu kiểm tồn ----------
+  $('tplFile').addEventListener('change', async (e) => {
+    const f = (e.target.files || [])[0]; e.target.value = '';
+    if (!f) return;
+    if (typeof XLSX === 'undefined') { msg('Không tải được thư viện đọc Excel. Kiểm tra mạng rồi mở lại trang.', 'bad'); return; }
+    msg('Đang đọc file mẫu…');
+    try {
+      const wb = await readWorkbook(f);
+      const rowsOut = []; const seen = new Set();
+      for (const sn of wb.SheetNames) {
+        if (up(sn).startsWith('XE CU')) continue;
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+        const hr = rows.slice(0, 6).findIndex((r) => r.some((c) => up(c).includes('PLM')));
+        if (hr < 0) continue;
+        const h = rows[hr].map(up);
+        const cp = h.findIndex((x) => x.includes('PLM'));
+        const cm = h.findIndex((x) => x.startsWith('MÁY'));
+        const cq = h.findIndex((x) => x.includes('QUY CÁCH'));
+        const cc = h.findIndex((x) => x.includes('CŨ'));
+        for (let i = hr + 1; i < rows.length; i++) {
+          const plm = up(rows[i][cp]);
+          if (!plm || plm.length < 3 || plm.includes(' ') || seen.has(plm)) continue;
+          seen.add(plm);
+          rowsOut.push({ plm, may: cm >= 0 ? up(rows[i][cm]) : '', qc: cq >= 0 ? norm(rows[i][cq]) : '', cu: cc >= 0 ? up(rows[i][cc]) : '', sheet: sn });
+        }
+      }
+      if (!rowsOut.length) { msg('Không thấy cột "MÃ BỘ KIỆN PLM" trong file mẫu.', 'bad'); return; }
+      TPL = { rows: rowsOut, name: f.name, at: iso(new Date()) };
+      renderData();
+      try { await saveTpl(); msg('Đã nạp file mẫu: ' + rowsOut.length + ' mã bộ kiện – mọi điện thoại tự nhận trong vòng 1 phút.', 'ok'); }
+      catch (err) { msg('Đã nạp file mẫu trên máy này nhưng chưa lưu được lên kho dùng chung (' + errText(err) + ').', 'warn'); }
+    } catch (err) { msg('Không đọc được file mẫu: ' + (err && err.message ? err.message : err), 'bad'); }
+  });
+
+  function tplOf(plm) { if (!TPL) return null; return TPL.rows.find((r) => r.plm === plm) || null; }
+  function renderData() {
+    XEIDX = null;
+    const nm = Object.keys(MES).length;
+    $('mesInfo').innerHTML = nm ? '<span class="pill ok">' + nm + ' tem</span> nạp lúc ' + (MESMETA ? dmy(fromIso(MESMETA.at)) + ' ' + MESMETA.at.slice(11) : '') : 'Chưa nạp – quét sẽ phải nhập tay mã bộ kiện';
+    $('tplInfo').innerHTML = TPL ? '<span class="pill ok">' + TPL.rows.length + ' mã</span> ' + escapeHtml(TPL.name) : 'Chưa nạp – file xuất sẽ không có máy, quy cách';
+    const codes = new Set(); if (TPL) TPL.rows.forEach((r) => codes.add(r.plm)); Object.values(MES).forEach((v) => v[0] && codes.add(v[0]));
+
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
+
+  // ---------- giải mã vạch từ ảnh ----------
+  let zxwP = null;
+  function addScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Không tải được ' + src)); document.head.appendChild(s); }); }
+  function loadZxw() {
+    if (!zxwP) zxwP = (async () => {
+      if (!window.ZXingWASM) await addScript('zxing-reader.js');
+      const bin = await (await fetch('zxing_reader.wasm')).arrayBuffer();
+      await window.ZXingWASM.prepareZXingModule({ overrides: { wasmBinary: bin }, fireImmediately: true });
+      return window.ZXingWASM;
+    })().catch((e) => { zxwP = null; throw e; });
+    return zxwP;
+  }
+  async function shrink(file, maxW) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, maxW / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return { bmp, cv };
+  }
+  function pick(values) {
+    const v = values.map(norm).filter(Boolean);
+    return v.find((x) => MES[x]) || v.find((x) => /^\d{10,}$/.test(x)) || v[0] || '';
+  }
+  async function decodeImage(file) {
+    const { bmp, cv } = await shrink(file, 1800);
+    if ('BarcodeDetector' in window) {
+      try {
+        const sup = await window.BarcodeDetector.getSupportedFormats();
+        const want = ['code_128', 'code_39', 'code_93', 'ean_13', 'itf', 'codabar', 'qr_code', 'data_matrix'].filter((f) => sup.includes(f));
+        const det = new window.BarcodeDetector({ formats: want.length ? want : undefined });
+        for (const src of [bmp, cv]) {
+          const r = await det.detect(src);
+          if (r && r.length) return pick(r.map((x) => x.rawValue));
+        }
+      } catch (e) { /* thử ZXing */ }
+    }
+    const Z = await loadZxw();
+    const opt = { formats: ['Code128', 'Code39', 'Code93', 'EAN-13', 'ITF', 'Codabar', 'QRCode', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 4 };
+    let r = await Z.readBarcodes(file, opt);
+    if (!r.some((x) => x.isValid)) {
+      const g = cv.getContext('2d');
+      r = await Z.readBarcodes(g.getImageData(0, 0, cv.width, cv.height), opt);
+    }
+    const ok = r.filter((x) => x.isValid).map((x) => x.text);
+    if (ok.length) return pick(ok);
+    return '';
+  }
+  let QUEUE = [];
+  async function handleImages(files) {
+    if (!files.length) return;
+    const codes = [];
+    for (let i = 0; i < files.length; i++) {
+      msg('Đang đọc mã vạch' + (files.length > 1 ? ' ảnh ' + (i + 1) + '/' + files.length : '') + '…');
+      let code = '';
+      try { code = await decodeImage(files[i]); } catch (err) { code = ''; }
+      if (code) codes.push(code);
+    }
+    const fail = files.length - codes.length;
+    if (!codes.length) { msg('Không đọc được mã vạch. Chụp lại gần hơn, đủ sáng, mã vạch nằm ngang – hoặc gõ số dưới mã vạch.', 'bad'); return; }
+    msg(fail ? fail + ' ảnh không đọc được mã vạch – hãy chụp lại hoặc gõ số.' : '', fail ? 'warn' : '');
+    QUEUE = codes.slice(1);
+    openCard(codes[0]);
+  }
+  ['cam', 'pic'].forEach((id) => $(id).addEventListener('change', (e) => { const f = Array.from(e.target.files || []); e.target.value = ''; handleImages(f); }));
+  $('lookupBtn').addEventListener('click', () => { const c = norm($('manualCode').value).replace(/\s+/g, ''); if (c) { msg(''); openCard(c); } });
+  $('manualCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lookupBtn').click(); });
+
+  // ---------- thẻ tem ----------
+  let CUR = null;   // {bc, plm, xe, hsd, mesQty, unit, mesLoc, may, editId}
+  const REASONS = ['Không đạt chất lượng', 'Quá hạn', 'Chờ thu hồi / xử lý', 'Khác'];
+  function setSt(st, reason) {
+    CUR.st = st; CUR.reason = st === 'NG' ? (reason || CUR.reason || REASONS[0]) : '';
+    document.querySelectorAll('.segb').forEach((b) => b.classList.toggle('on', b.dataset.st === st));
+    $('ngBox').classList.toggle('hide', st !== 'NG');
+    $('ngReasons').innerHTML = REASONS.map((r) => '<button type="button" class="chip' + (r === CUR.reason ? ' on' : '') + '" data-r="' + r + '">' + r + '</button>').join('');
+  }
+  document.querySelectorAll('.segb').forEach((b) => b.addEventListener('click', () => { if (CUR) setSt(b.dataset.st); }));
+  $('ngReasons').addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (b && CUR) setSt('NG', b.dataset.r); });
+  let XEIDX = null;
+  function xeIndex() {
+    if (XEIDX) return XEIDX; XEIDX = {};
+    Object.entries(MES).forEach(([b, v]) => { if (v[1]) (XEIDX[v[1]] = XEIDX[v[1]] || []).push(b); });
+    return XEIDX;
+  }
+  function fillFromMes(b) {
+    const v = MES[b]; if (!v) return;
+    $('mPlm').value = v[0]; $('mHsd').value = v[2] ? v[2].slice(0, 10) : '';
+    CUR.mesBc = b; CUR.mesQty = v[3]; CUR.unit = v[4];
+    renderCard();
+  }
+  function xeLookup() {
+    if (!CUR || CUR.found) return;
+    const xe = up($('mXe').value); $('xeHits').innerHTML = '';
+    if (!xe) return;
+    const hits = (xeIndex()[xe] || []).slice().sort((a, b) => ((MES[b][7] || '') > (MES[a][7] || '') ? 1 : -1));
+    if (!hits.length) { $('xeHits').innerHTML = '<span class="busy">MES không có tem nào của xe ' + escapeHtml(xe) + ' – nhập mã theo giấy/sổ.</span>'; return; }
+    if (hits.length === 1 && !up($('mPlm').value)) fillFromMes(hits[0]);
+    $('xeHits').innerHTML = '<span class="busy" style="width:100%">Theo MES, xe ' + escapeHtml(xe) + ' có:</span>' + hits.slice(0, 6).map((b) => {
+      const v = MES[b];
+      return '<button type="button" class="chip" data-b="' + escapeHtml(b) + '">' + escapeHtml(v[0]) + ' · SX ' + (v[7] ? dmy(fromIso(v[7])).slice(0, 5) : '?') + ' · HSD ' + (v[2] ? dmy(fromIso(v[2])).slice(0, 5) : '?') + '</button>';
+    }).join('');
+  }
+  $('mXe').addEventListener('change', xeLookup);
+  function plmSearch() {
+    const q = up($('mPlm').value).replace(/\s+/g, ' ');
+    if (!q || q.length < 2) { $('plmHits').innerHTML = ''; return; }
+    const rows = TPL ? TPL.rows : [];
+    const seen = new Set(); const hits = [];
+    rows.forEach((r) => { if (seen.has(r.plm)) return; if (r.plm.includes(q) || (r.cu && r.cu.includes(q)) || (r.qc && up(r.qc).includes(q))) { seen.add(r.plm); hits.push(r); } });
+    if (!TPL) Object.values(MES).forEach((v) => { if (v[0] && v[0].includes(q) && !seen.has(v[0])) { seen.add(v[0]); hits.push({ plm: v[0], cu: '', qc: '' }); } });
+    if (hits.length === 1 && hits[0].plm === q) { $('plmHits').innerHTML = ''; return; }
+    $('plmHits').innerHTML = hits.length ? hits.slice(0, 8).map((r) => '<button type="button" class="chip" data-p="' + escapeHtml(r.plm) + '">' + escapeHtml(r.plm) + (r.cu ? ' · ' + escapeHtml(r.cu) : '') + (r.qc ? ' · ' + escapeHtml(r.qc) : '') + '</button>').join('') + (hits.length > 8 ? '<span class="busy">… còn ' + (hits.length - 8) + ' mã, gõ thêm để lọc</span>' : '')
+      : '<span class="busy">Không tìm thấy' + (TPL ? '' : ' (chưa nạp file mẫu nên chỉ tìm theo mã PLM)') + '.</span>';
+  }
+  $('mPlm').addEventListener('input', plmSearch);
+  $('plmHits').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; $('mPlm').value = b.dataset.p; $('plmHits').innerHTML = ''; renderCard(); $('qty').focus(); });
+  $('xeHits').addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (b) fillFromMes(b.dataset.b); });
+  $('noTagBtn').addEventListener('click', () => { msg(''); openCard('', null, true); });
+
+  function openCard(bc, editId, noTag) {
+    const m = bc ? MES[bc] : null;
+    const old = editId ? SCANS.find((s) => s.id === editId) : (bc ? SCANS.find((s) => s.bc === bc) : null);
+    CUR = m ? { bc, plm: m[0], xe: m[1], hsd: m[2], mesQty: m[3], unit: m[4], mesLoc: m[5], may: m[6], found: true }
+            : { bc, plm: old ? old.plm : '', xe: old ? old.xe : '', hsd: old ? old.hsd : '', mesQty: '', unit: '', mesLoc: '', may: '', found: false };
+    CUR.editId = old ? old.id : null;
+    CUR.notag = old ? !!old.notag : !!noTag;
+    $('cBarcode').textContent = bc ? 'Mã vạch ' + bc : 'Xe không có tem';
+    $('manualFields').classList.toggle('hide', CUR.found);
+    $('xeHits').innerHTML = ''; $('plmHits').innerHTML = '';
+    $('mPlmLabel').textContent = bc ? 'Mã bộ kiện PLM (theo tem)' : 'Mã bộ kiện – gõ mã PLM, mã cũ hoặc quy cách để tìm (không biết thì để trống)';
+    let notice = '';
+    if (!CUR.found && bc) notice += '<div class="notice warn">Tem này không có trong dữ liệu MES. Nhập mã bộ kiện, số xe, HSD theo tem.</div>';
+    if (!bc && !old) notice += '<div class="notice warn">Gõ số xe trước: nếu MES có tem của xe, mã bộ kiện và HSD tự điền. Không xác định được mã thì để trống – xe ghi là CHƯA RÕ MÃ, chưa tính vào tồn, để tổ trưởng/kế hoạch xác định sau.</div>';
+    if (old) notice += '<div class="notice warn">Xe này đã kiểm lúc ' + old.t.slice(11) + (old.who ? ' (' + escapeHtml(old.who) + ')' : '') + ': ' + old.qty + ' tại ' + escapeHtml(old.loc || '–') + '. Lưu sẽ ghi đè.</div>';
+    $('cNotice').innerHTML = notice;
+    $('mPlm').value = CUR.plm || ''; $('mXe').value = CUR.xe; $('mHsd').value = CUR.hsd ? CUR.hsd.slice(0, 10) : '';
+    $('qty').value = old ? old.qty : '';
+    $('loc').value = old ? old.loc : (LASTLOC || CUR.mesLoc || '');
+    const chips = []; if (LASTLOC) chips.push(LASTLOC); if (CUR.mesLoc && CUR.mesLoc !== LASTLOC) chips.push(CUR.mesLoc);
+    $('locChips').innerHTML = chips.map((c) => '<button type="button" class="chip" data-loc="' + escapeHtml(c) + '">' + escapeHtml(c) + (c === CUR.mesLoc ? ' (MES)' : ' (lần trước)') + '</button>').join('');
+    $('delBtn').classList.toggle('hide', !old);
+    $('notag').checked = CUR.notag;
+    $('ngNote').value = old && old.note ? old.note : '';
+    setSt(old && old.st === 'NG' ? 'NG' : 'OK', old ? old.reason : '');
+    renderCard();
+    $('card').classList.remove('hide');
+    $('card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => { if (CUR) (CUR.found ? $('qty') : (bc ? $('mPlm') : $('mXe'))).focus(); }, 250);
+  }
+  function renderCard() {
+    if (!CUR) return;
+    const plm = CUR.found ? CUR.plm : up($('mPlm').value);
+    const hsd = CUR.found ? CUR.hsd : ($('mHsd').value ? $('mHsd').value + 'T00:00' : '');
+    $('cPlm').textContent = plm || (CUR.bc ? 'Chưa có mã' : 'CHƯA RÕ MÃ');
+    const st = hsdState(hsd); const pill = $('cHsdPill'); pill.className = 'pill ' + st.cls; pill.textContent = st.text;
+    const t = tplOf(plm);
+    const facts = [];
+    if (CUR.found) { facts.push(['Số xe', CUR.xe || '–']); facts.push(['HSD', hsd ? dmy(fromIso(hsd)) + ' ' + hsd.slice(11) : '–']); }
+    if (t) { facts.push(['Máy TH', t.may || '–']); facts.push(['Mã cũ', t.cu || '–']); facts.push(['Quy cách', t.qc || '–']); }
+    else if (plm && TPL) facts.push(['File mẫu', 'Mã không có trong file mẫu']);
+    if (CUR.found) { facts.push(['SL trên MES', (CUR.mesQty === '' ? '–' : CUR.mesQty) + ' ' + (CUR.unit || '')]); if (CUR.may) facts.push(['Máy ép đùn', CUR.may]); }
+    $('cFacts').innerHTML = facts.map((f) => '<div class="fact"><span>' + f[0] + '</span><b>' + escapeHtml(f[1]) + '</b></div>').join('');
+  }
+  ['mPlm', 'mHsd'].forEach((id) => $(id).addEventListener('input', renderCard));
+  $('locChips').addEventListener('click', (e) => { const b = e.target.closest('[data-loc]'); if (b) { $('loc').value = b.dataset.loc; $('qty').focus(); } });
+  $('loc').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('saveBtn').click(); });
+  $('qty').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loc').focus(); });
+  function closeCard() { CUR = null; $('card').classList.add('hide'); $('manualCode').value = ''; if (QUEUE.length) { const n = QUEUE.shift(); setTimeout(() => openCard(n), 50); } }
+  $('cancelBtn').addEventListener('click', closeCard);
+  function removeRec(id) {
+    if (!id) return;
+    queueOp({ type: 'del', id });
+  }
+  $('saveBtn').addEventListener('click', async () => {
+    if (!CUR) return;
+    const plm = CUR.found ? CUR.plm : up($('mPlm').value);
+    const xe = CUR.found ? CUR.xe : up($('mXe').value);
+    const hsd = CUR.found ? CUR.hsd : ($('mHsd').value ? $('mHsd').value + 'T00:00' : '');
+    const q = parseFloat(String($('qty').value).replace(',', '.'));
+    const loc = up($('loc').value);
+    if (!plm && CUR.bc) { $('mPlm').focus(); return showCardErr('Nhập mã bộ kiện PLM in trên tem.'); }
+    if (!(q >= 0) || $('qty').value === '') { $('qty').focus(); return showCardErr('Nhập số lượng thực tế.'); }
+    if (!plm && !(await ask('Lưu xe CHƯA RÕ MÃ? Xe sẽ nằm trong danh sách chờ xác định (sheet MẤT TEM), chưa tính vào tồn. Khi biết mã, bấm vào xe trong danh sách để điền.'))) return;
+    const notag = $('notag').checked;
+    if (!CUR.bc && !xe && !(await ask('Xe không tem và không có số xe: sẽ không chống trùng được nếu người khác kiểm lại xe này. Vẫn lưu?'))) return;
+    const rec = { id: CUR.editId || (CUR.bc ? scanId(CUR.bc) : (xe ? scanId('x' + xe + '_' + plm) : 'm' + Date.now())), bc: CUR.bc, plm, xe, hsd, qty: q, loc, t: iso(new Date()),
+                  mesQty: CUR.mesQty === undefined ? '' : CUR.mesQty, unit: CUR.unit || '', who: norm($('who').value),
+                  st: CUR.st || 'OK', reason: CUR.st === 'NG' ? CUR.reason : '', note: norm($('ngNote').value), notag: notag || !plm };
+    // cùng số xe + cùng mã: xe không tem thì ghi đè bản cũ; tem quét được thì thay bản nhập tay
+    const dup = rec.xe ? SCANS.find((s) => s.id !== rec.id && s.xe === rec.xe && s.plm === rec.plm) : null;
+    if (dup && !dup.bc) { removeRec(dup.id); }
+    else if (dup && !rec.bc) { removeRec(rec.id === dup.id ? '' : rec.id); rec.id = dup.id; rec.bc = dup.bc; }
+    queueOp({ type: 'save', rec });
+    if (loc) { LASTLOC = loc; store.set('kt_lastloc', loc); }
+    const again = CUR && CUR.fromCam && $('autoCam').checked;
+    closeCard(); renderList();
+    if (again && !QUEUE.length) setTimeout(startCam, 350);
+    const label = 'Đã lưu ' + (plm || 'xe CHƯA RÕ MÃ') + (xe ? ' – xe ' + xe : '') + ': ' + q + (rec.st === 'NG' ? ' – KHÔNG ĐẠT (' + rec.reason + ')' : '') + (notag ? ' – cần in lại tem' : '') + '.';
+    msg(label, 'ok');
+  });
+  function showCardErr(t) { $('cNotice').innerHTML = '<div class="notice bad">' + t + '</div>'; }
+  $('delBtn').addEventListener('click', async () => {
+    if (!CUR || !CUR.editId) return;
+    if (!(await ask('Xóa xe này khỏi danh sách đã kiểm?'))) return;
+    const id = CUR.editId;
+    queueOp({ type: 'del', id }); closeCard(); renderList();
+  });
+
+  // ---------- danh sách ----------
+  let FILTER = 'all';
+  $('filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; FILTER = b.dataset.f; document.querySelectorAll('#filter .chip').forEach((x) => x.classList.toggle('on', x === b)); renderList(); });
+  function renderList() {
+    $('sXe').textContent = SCANS.length;
+    $('sNg').textContent = SCANS.filter((s) => s.st === 'NG').length;
+    $('sNt').textContent = SCANS.filter((s) => s.notag).length;
+    $('sQh').textContent = SCANS.filter((s) => hsdState(s.hsd).qh).length;
+    const view = SCANS.filter((s) => FILTER === 'all' || (FILTER === 'NG' && s.st === 'NG') || (FILTER === 'NT' && s.notag) || (FILTER === 'QH' && hsdState(s.hsd).qh));
+    if (!view.length) { $('list').innerHTML = '<div class="empty">' + (SCANS.length ? 'Không có xe nào trong nhóm này.' : 'Chưa có xe nào. Bấm “Chụp tem để quét mã vạch” để bắt đầu.') + '</div>'; return; }
+    $('list').innerHTML = view.map((s) => {
+      const st = hsdState(s.hsd);
+      const tags = (!s.plm ? '<span class="pill bad">CHƯA RÕ MÃ</span>' : '') + (s.st === 'NG' ? '<span class="pill bad">KHÔNG ĐẠT</span>' : '') + (s.notag ? '<span class="pill warn">MẤT TEM</span>' : '');
+      return '<div class="item' + (st.qh ? ' qh' : '') + '" data-id="' + s.id + '" tabindex="0" role="button">' +
+        '<div class="l1">' + escapeHtml(s.plm || '???') + (s.xe ? ' · ' + escapeHtml(s.xe) : '') + (tags ? '<span class="tags">' + tags + '</span>' : '') + '</div>' +
+        '<div class="qty">' + s.qty + '</div>' +
+        '<div class="l2">' + escapeHtml(s.loc || 'chưa có vị trí') + (s.who ? ' · ' + escapeHtml(s.who) : '') + ' · HSD ' + (s.hsd ? dmy(fromIso(s.hsd)) : '–') + (st.qh ? ' · QUÁ HẠN' : '') + (s.st === 'NG' && s.reason ? ' · ' + escapeHtml(s.reason) : '') + (s.note ? ' · ' + escapeHtml(s.note) : '') + '</div>' +
+        '<div class="when">' + s.t.slice(11) + '</div></div>';
+    }).join('');
+  }
+  $('list').addEventListener('click', (e) => { const it = e.target.closest('[data-id]'); if (!it) return; const s = SCANS.find((x) => x.id === it.dataset.id); if (s) openCard(s.bc, s.id); });
+  $('list').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const it = e.target.closest('[data-id]'); if (it) it.click(); } });
+  $('resetBtn').addEventListener('click', async () => {
+    if (!SCANS.length) return;
+    if (!(await ask('Bắt đầu ngày mới sẽ xóa ' + SCANS.length + ' xe đã kiểm của TẤT CẢ người kiểm. Đã xuất Excel chưa?'))) return;
+    msg('Đang xóa…');
+    try { const r = await apiPost({ action: 'resetScans' }); PEND = []; savePend(); REMOTE = []; store.set('kt_remote', REMOTE); VER = r.ver; renderAll(); msg('Đã xóa danh sách. Có thể bắt đầu kiểm ngày mới.', 'ok'); }
+    catch (err) { msg('Chưa xóa được: ' + errText(err), 'bad'); }
+  });
+
+  // ---------- xuất Excel (khớp file kiểm tồn: macro CapNhatDuLieu & GopFileKiemTon đọc được) ----------
+  const serial = (d) => (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) + 25569;
+  function colL(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+  function deaccent(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9_-]+/g, ''); }
+  function buildWorkbook() {
+    const by = new Map();
+    SCANS.slice().reverse().filter((s) => s.st !== 'NG' && s.plm).forEach((s) => { if (!by.has(s.plm)) by.set(s.plm, []); by.get(s.plm).push(s); });
+    const order = [];
+    if (TPL) TPL.rows.filter((r) => r.sheet && !up(r.sheet).startsWith('D')).forEach((r) => order.push(r.plm));
+    const inOrder = new Set(order);
+    Array.from(by.keys()).sort().forEach((p) => { if (!inOrder.has(p)) { order.push(p); inOrder.add(p); } });
+    const nSlot = Math.max(5, ...Array.from(by.values()).map((a) => a.length));
+    const head = ['MÁY', 'QUY CÁCH', 'MÃ BỘ KIỆN PLM', 'MÃ BỘ KIỆN CŨ', 'SỐ VỎ \nĐÃ LÀM', 'TỔNG CỘNG'];
+    for (let i = 0; i < nSlot; i++) head.push('TỒN\n库存', 'Số Xe', 'HSD', 'Vị Trí');
+    const ws = {}; const set = (r, c, cell) => { ws[colL(c) + r] = cell; };
+    head.forEach((h, i) => set(1, i + 1, { t: 's', v: h }));
+    const slotCols = []; for (let i = 0; i < nSlot; i++) slotCols.push(7 + i * 4);
+    const sumF = (r) => 'SUM(' + slotCols.map((c) => colL(c) + r).join(',') + ')';
+    set(2, 6, { t: 'n', f: sumF(2), v: 0 });
+    let r = 3;
+    order.forEach((plm) => {
+      const t = tplOf(plm) || {}; const list = by.get(plm) || [];
+      if (t.may) set(r, 1, { t: 's', v: t.may });
+      if (t.qc) set(r, 2, { t: 's', v: t.qc });
+      set(r, 3, { t: 's', v: plm });
+      if (t.cu) set(r, 4, { t: 's', v: t.cu });
+      set(r, 6, { t: 'n', f: sumF(r), v: list.reduce((a, s) => a + s.qty, 0) });
+      list.forEach((s, i) => {
+        const c = slotCols[i];
+        set(r, c, { t: 'n', v: s.qty });
+        if (s.xe) set(r, c + 1, { t: 's', v: s.xe });
+        const d = fromIso(s.hsd); if (d) set(r, c + 2, { t: 'n', v: serial(d), z: 'dd/mm/yyyy' });
+        if (s.loc) set(r, c + 3, { t: 's', v: s.loc });
+      });
+      r++;
+    });
+    ws['!ref'] = 'A1:' + colL(head.length) + Math.max(r - 1, 2);
+    ws['!cols'] = [{ wch: 8 }, { wch: 30 }, { wch: 16 }, { wch: 13 }, { wch: 8 }, { wch: 9 }].concat(Array(nSlot).fill(0).flatMap(() => [{ wch: 7 }, { wch: 8 }, { wch: 11 }, { wch: 8 }]));
+    ws['!autofilter'] = { ref: 'A2:' + colL(head.length) + Math.max(r - 1, 2) };
+    // chi tiết từng lần quét
+    const dh = ['STT', 'GIỜ QUÉT', 'NGƯỜI KIỂM', 'MÃ VẠCH', 'MÃ BỘ KIỆN', 'SỐ XE', 'HẠN DÙNG', 'SỐ LƯỢNG', 'VỊ TRÍ', 'TÌNH TRẠNG', 'SL TRÊN MES', 'ĐƠN VỊ', 'GHI CHÚ'];
+    const aoa = [dh];
+    SCANS.slice().reverse().forEach((s, i) => {
+      const d = fromIso(s.hsd); const st = hsdState(s.hsd);
+      aoa.push([i + 1, s.t.replace('T', ' '), s.who || '', s.bc || '', s.plm, s.xe, d ? dmy(d) : '', s.qty, s.loc, (s.plm ? '' : 'CHƯA RÕ MÃ – ') + (s.st === 'NG' ? 'KHÔNG ĐẠT – ' + (s.reason || '') : 'Đạt'),
+                s.mesQty === '' || s.mesQty == null ? '' : s.mesQty, s.unit || '',
+                (st.qh ? 'Quá hạn. ' : '') + (s.notag ? 'Mất tem – cần in lại. ' : '') + (s.bc && !MES[s.bc] ? 'Không có trong MES. ' : '') + (s.note || '')]);
+    });
+    const ws2 = XLSX.utils.aoa_to_sheet(aoa);
+    const extra = (list, head, row, widths) => { const w = XLSX.utils.aoa_to_sheet([head].concat(list.map(row))); w['!cols'] = widths.map((x) => ({ wch: x })); return w; };
+    const qcOf = (p) => { const t = tplOf(p); return t ? t.qc : ''; };
+    const ngList = SCANS.slice().reverse().filter((s) => s.st === 'NG');
+    const ntList = SCANS.slice().reverse().filter((s) => s.notag);
+    const wsNg = extra(ngList, ['STT', 'MÃ BỘ KIỆN', 'QUY CÁCH', 'SỐ XE', 'HẠN DÙNG', 'SỐ LƯỢNG', 'VỊ TRÍ', 'LÝ DO', 'GHI CHÚ', 'NGƯỜI KIỂM', 'GIỜ'],
+      (s, i) => [i + 1, s.plm || 'CHƯA RÕ MÃ', qcOf(s.plm), s.xe, s.hsd ? dmy(fromIso(s.hsd)) : '', s.qty, s.loc, s.reason || '', s.note || '', s.who || '', s.t.replace('T', ' ')], [5, 16, 30, 9, 11, 9, 9, 22, 24, 12, 17]);
+    const wsNt = extra(ntList, ['STT', 'MÃ BỘ KIỆN', 'QUY CÁCH', 'SỐ XE', 'HẠN DÙNG', 'SỐ LƯỢNG', 'VỊ TRÍ', 'TÌNH TRẠNG', 'GHI CHÚ', 'NGƯỜI KIỂM', 'GIỜ'],
+      (s, i) => [i + 1, s.plm || 'CHƯA RÕ MÃ', qcOf(s.plm), s.xe, s.hsd ? dmy(fromIso(s.hsd)) : '', s.qty, s.loc, (s.st === 'NG' ? 'Không đạt' : 'Đạt') + (s.plm ? '' : ' – cần xác định mã, chưa tính tồn'), s.note || '', s.who || '', s.t.replace('T', ' ')], [5, 16, 30, 9, 11, 9, 9, 30, 24, 12, 17]);
+    ws2['!cols'] = [{ wch: 5 }, { wch: 17 }, { wch: 12 }, { wch: 16 }, { wch: 16 }, { wch: 9 }, { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 26 }, { wch: 10 }, { wch: 7 }, { wch: 30 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'TỒN');
+    XLSX.utils.book_append_sheet(wb, ws2, 'CHI TIẾT QUÉT');
+    if (ngList.length) XLSX.utils.book_append_sheet(wb, wsNg, 'KHÔNG ĐẠT');
+    if (ntList.length) XLSX.utils.book_append_sheet(wb, wsNt, 'MẤT TEM - IN LẠI');
+    return wb;
+  }
+  $('exportBtn').addEventListener('click', async () => {
+    if (!SCANS.length) { msg('Chưa có xe nào để xuất.', 'warn'); return; }
+    if (typeof XLSX === 'undefined') { msg('Không tải được thư viện Excel. Kiểm tra mạng rồi mở lại trang.', 'bad'); return; }
+    const d = new Date();
+    const name = 'KIEM_TON-TONG-' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
+    const buf = XLSX.write(buildWorkbook(), { bookType: 'xlsx', type: 'array' });
+    try {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      msg('Đã xuất ' + name + '.', 'ok');
+    } catch (err) { msg('Không tải được file: ' + errText(err), 'bad'); }
+  });
+
+  renderData(); renderList();
+
+  // ---------- trạng thái kết nối ----------
+  function setSync(text, kind) { const e = $('syncInfo'); e.textContent = text; e.className = 'notice ' + kind; }
+  let LASTERR = null;
+  function setOnline(ok, err) { ONLINE = ok; LASTERR = ok ? null : err; showPend(); }
+  function showPend() {
+    if (!cfgUrl() || !cfgKey()) { setSync('Chưa kết nối máy chủ: mở "Cài đặt kết nối" bên dưới để nhập địa chỉ máy chủ và mã truy cập. Vẫn quét được, sẽ gửi khi kết nối.', 'warn'); return; }
+    const n = PEND.length;
+    if (LASTERR && errText(LASTERR) === ERRS.SAI_MA) { setSync('Mã truy cập sai – mở "Cài đặt kết nối" để sửa.', 'bad'); return; }
+    if (!ONLINE) { setSync('Mất kết nối máy chủ' + (LASTERR ? ' (' + errText(LASTERR) + ')' : '') + '.' + (n ? ' ' + n + ' thay đổi đang chờ gửi – máy tự gửi lại khi có mạng.' : ''), n ? 'bad' : 'warn'); return; }
+    setSync(n ? 'Đang gửi ' + n + ' thay đổi…' : 'Đã đồng bộ: mọi điện thoại cùng dùng một danh sách.' + (ROLE === 'admin' ? ' (quyền quản lý)' : ''), n ? 'warn' : 'ok');
+  }
+  function applyRole() { document.querySelectorAll('.admin-only').forEach((el) => el.classList.toggle('hide', ROLE !== 'admin')); }
+  function renderAll() { SCANS = view(); renderList(); }
+
+  // ---------- cài đặt ----------
+  if (CFG.API_URL && !/DAN_URL/.test(CFG.API_URL)) $('urlRow').classList.add('hide');
+  $('apiUrl').value = store.get('kt_api', '');
+  $('apiKey').value = store.get('kt_key', '');
+  $('autoCam').checked = store.get('kt_autocam', true);
+  $('autoCam').addEventListener('change', () => store.set('kt_autocam', $('autoCam').checked));
+  if (!cfgUrl() || !cfgKey()) $('setBox').open = true;
+  $('saveSet').addEventListener('click', async () => {
+    store.set('kt_api', norm($('apiUrl').value)); store.set('kt_key', norm($('apiKey').value));
+    VER = 0; setSync('Đang kết nối máy chủ…', 'warn');
+    await syncMeta(); await flush(); await pull();
+    if (ONLINE) { $('setBox').open = false; msg('Đã kết nối máy chủ.', 'ok'); }
+  });
+
+  // ---------- camera quét trực tiếp ----------
+  let CAM = null; const SEEN = { code: '', t: 0 };
+  const FORMATS_BD = ['code_128', 'code_39', 'code_93', 'ean_13', 'itf', 'codabar', 'qr_code', 'data_matrix'];
+  const FORMATS_ZX = ['Code128', 'Code39', 'Code93', 'EAN-13', 'ITF', 'Codabar', 'QRCode', 'DataMatrix'];
+  function beep() {
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) { /* bỏ qua */ }
+    try { const A = window.AudioContext || window.webkitAudioContext; const ac = beep.ac || (beep.ac = new A()); const o = ac.createOscillator(); const g = ac.createGain(); o.frequency.value = 1500; g.gain.value = 0.15; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.09); } catch (e) { /* bỏ qua */ }
+  }
+  async function startCam() {
+    if (CAM) return;
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { msg('Trình duyệt này không cho dùng camera trực tiếp. Dùng nút "Chụp ảnh tem".', 'bad'); return; }
+    msg(''); $('camHint').textContent = 'Đang mở camera…'; $('camView').classList.add('show');
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    } catch (e) {
+      $('camView').classList.remove('show');
+      msg(e && e.name === 'NotAllowedError' ? 'Chưa cho phép camera. Bấm biểu tượng bên trái thanh địa chỉ > Quyền > Camera > Cho phép, rồi thử lại.' : 'Không mở được camera (' + (e && e.name ? e.name : e) + '). Dùng nút "Chụp ảnh tem".', 'bad');
+      return;
+    }
+    const vid = $('vid'); vid.srcObject = stream;
+    try { await vid.play(); } catch (e) { /* một số máy tự phát */ }
+    const track = stream.getVideoTracks()[0];
+    CAM = { stream, track, det: null, Z: null, torch: false, stop: false, cv: document.createElement('canvas') };
+    try { const caps = track.getCapabilities ? track.getCapabilities() : {}; $('torchBtn').classList.toggle('hide', !caps.torch); } catch (e) { $('torchBtn').classList.add('hide'); }
+    if ('BarcodeDetector' in window) {
+      try { const sup = await window.BarcodeDetector.getSupportedFormats(); const want = FORMATS_BD.filter((f) => sup.includes(f)); if (want.includes('code_128')) CAM.det = new window.BarcodeDetector({ formats: want }); } catch (e) { CAM.det = null; }
+    }
+    if (!CAM.det) { try { CAM.Z = await loadZxw(); } catch (e) { stopCam(); msg('Không tải được bộ đọc mã vạch: ' + errText(e), 'bad'); return; } }
+    if (!CAM) return;
+    $('camHint').textContent = 'Đưa mã vạch vào khung cam, giữ yên';
+    scanLoop();
+  }
+  async function scanLoop() {
+    if (!CAM || CAM.stop) return;
+    const vid = $('vid'); let codes = [];
+    try {
+      if (vid.readyState >= 2 && vid.videoWidth) {
+        if (CAM.det) {
+          const r = await CAM.det.detect(vid); codes = r.map((x) => x.rawValue);
+        } else {
+          // cắt vùng khung giữa (giống khung cam trên màn hình) rồi đọc
+          const vw = vid.videoWidth, vh = vid.videoHeight;
+          const sx = 0, sw = vw, sy = Math.round(vh * 0.25), sh = Math.round(vh * 0.5);
+          const k = Math.min(1, 1280 / sw); const cv = CAM.cv; cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+          const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(vid, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+          const r = await CAM.Z.readBarcodes(g.getImageData(0, 0, cv.width, cv.height), { formats: FORMATS_ZX, tryHarder: true, maxNumberOfSymbols: 2 });
+          codes = r.filter((x) => x.isValid).map((x) => x.text);
+        }
+      }
+    } catch (e) { codes = []; }
+    if (!CAM) return;
+    const code = codes.length ? pick(codes) : '';
+    if (code && code === SEEN.code && Date.now() - SEEN.t < 3000) {
+      // vẫn là tem vừa quét: bỏ qua cho tới khi đưa sang tem khác
+      SEEN.t = Date.now(); $('camHint').textContent = 'Tem ' + code + ' vừa quét xong – đưa sang tem khác';
+    } else if (code) { SEEN.code = code; SEEN.t = Date.now(); beep(); stopCam(); openCard(code); if (CUR) CUR.fromCam = true; return; }
+    setTimeout(scanLoop, CAM.det ? 120 : 60);
+  }
+  function stopCam() {
+    if (!CAM) { $('camView').classList.remove('show'); return; }
+    CAM.stop = true;
+    try { CAM.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* bỏ qua */ }
+    $('vid').srcObject = null; CAM = null;
+    $('camView').classList.remove('show'); $('torchBtn').classList.remove('on'); $('torchBtn').textContent = 'Bật đèn';
+  }
+  $('liveBtn').addEventListener('click', startCam);
+  $('camClose').addEventListener('click', stopCam);
+  $('torchBtn').addEventListener('click', async () => {
+    if (!CAM) return;
+    try { CAM.torch = !CAM.torch; await CAM.track.applyConstraints({ advanced: [{ torch: CAM.torch }] }); $('torchBtn').classList.toggle('on', CAM.torch); $('torchBtn').textContent = CAM.torch ? 'Tắt đèn' : 'Bật đèn'; }
+    catch (e) { $('torchBtn').classList.add('hide'); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else { syncMeta(); flush(); pull(); } });
+
+  // ---------- cài như app ----------
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('installBtn').classList.remove('hide'); });
+  $('installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* bỏ qua */ } installEvt = null; $('installBtn').classList.add('hide'); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  // ---------- khởi động + đồng bộ định kỳ ----------
+  ROLE = ''; applyRole(); renderAll(); showPend();
+  (async () => { await syncMeta(); await flush(); await pull(); })();
+  setInterval(() => { if (!document.hidden) { flush(); pull(); } }, 10000);
+  setInterval(() => { if (!document.hidden) syncMeta(); }, 60000);
+  window.addEventListener('online', () => { flush(); pull(); });
+  if (!('BarcodeDetector' in window)) setTimeout(() => loadZxw().catch(() => {}), 1500);
+})();
+</script>
+</body>
+</html>
